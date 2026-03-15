@@ -68,22 +68,74 @@ V3 角色卡使用额外的 `tEXt` 块（关键字 `ccv3`，同样 base64 编码
 
 ## 导入角色卡
 
-当用户提供角色卡 PNG 文件时，使用提取脚本解析：
+有三种导入方式：
+
+### 方式一：从本地文件导入（PNG、WEBP 或 JSON）
+
+当用户提供角色卡文件时，使用提取脚本解析：
 
 ```bash
-node {baseDir}/extract-card.js "<png文件路径>"
+node {baseDir}/extract-card.js "<文件路径>"
 ```
 
-输出解析后的 JSON 到标准输出。如果提取失败，文件可能是原始 JSON 角色卡——直接读取即可。
+输出解析后的 JSON 到标准输出。支持 PNG（读取 tEXt 块）、WEBP 和原始 JSON 文件。
 
 提取 JSON 后，保存到角色目录：
 
 ```bash
 mkdir -p ~/.openclaw/characters
 # 保存提取的 JSON
-node {baseDir}/extract-card.js "<png文件路径>" > ~/.openclaw/characters/<角色名>.json
-# 复制原始 PNG 作为头像
-cp "<png文件路径>" ~/.openclaw/characters/<角色名>.png
+node {baseDir}/extract-card.js "<文件路径>" > ~/.openclaw/characters/<角色名>.json
+# 复制原始图片作为头像（如果是 PNG/WEBP）
+cp "<文件路径>" ~/.openclaw/characters/<角色名>.png
+```
+
+### 方式二：从链接导入
+
+当用户提供角色卡链接（任何 `.png`、`.json` 结尾的 URL，或 Chub.ai 角色页面），先下载再导入：
+
+```bash
+mkdir -p ~/.openclaw/characters
+
+# 如果是直接的 PNG/JSON 链接：
+curl -sL "<url>" -o /tmp/card-download.png
+node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<角色名>.json
+cp /tmp/card-download.png ~/.openclaw/characters/<角色名>.png
+
+# 如果是 Chub.ai 角色页面链接，如 https://chub.ai/characters/作者/角色名
+# 提取 作者/角色名 路径，然后直接下载角色卡：
+curl -sL "https://avatars.charhub.io/avatars/<作者>/<角色名>/chara_card_v2.png" -o /tmp/card-download.png
+node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<角色名>.json
+cp /tmp/card-download.png ~/.openclaw/characters/<角色名>.png
+```
+
+### 方式三：从 Chub.ai 搜索并安装
+
+当用户想搜索或浏览角色时，使用 Chub.ai API（不需要 API key）：
+
+**搜索角色：**
+```bash
+curl -s -H "User-Agent: SillyTavern" "https://api.chub.ai/search?search=<搜索词>&first=10&page=1&sort=last_activity_at&nsfw=false" | node -e "
+const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+const nodes=d.data?.nodes||d.nodes||[];
+nodes.forEach((n,i)=>{
+  const c=n.node||n;
+  console.log((i+1)+'. '+c.name+' by '+(c.fullPath||'').split('/')[0]);
+  console.log('   '+c.tagline?.substring(0,100));
+  console.log('   https://chub.ai/characters/'+c.fullPath);
+  console.log();
+});
+"
+```
+
+把结果以编号列表展示给用户。当用户选择一个角色后，下载它：
+
+**从 Chub.ai 下载角色：**
+```bash
+mkdir -p ~/.openclaw/characters
+curl -sL "https://avatars.charhub.io/avatars/<作者>/<角色名>/chara_card_v2.png" -o /tmp/chub-card.png
+node {baseDir}/extract-card.js /tmp/chub-card.png > ~/.openclaw/characters/<角色名>.json
+cp /tmp/chub-card.png ~/.openclaw/characters/<角色名>.png
 ```
 
 ## 激活角色
@@ -215,7 +267,8 @@ rm ~/.openclaw/characters/<名字>.json ~/.openclaw/characters/<名字>.png 2>/d
 
 ## 斜杠命令
 
-- `/character import <文件>` — 从 PNG、WEBP 或 JSON 文件导入角色卡
+- `/character import <文件或链接>` — 从本地文件（PNG、WEBP、JSON）或 URL 链接导入角色卡
+- `/character search <关键词>` — 在 Chub.ai 上搜索角色
 - `/character list` — 列出所有已导入的角色
 - `/character play <名字>` — 开始角色扮演
 - `/character stop` — 退出角色模式，恢复正常
