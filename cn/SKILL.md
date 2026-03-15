@@ -92,28 +92,32 @@ cp "<文件路径>" ~/.openclaw/characters/<角色名>.png
 
 ### 方式二：从链接导入
 
-当用户提供角色卡链接（任何 `.png`、`.json` 结尾的 URL，或 Chub.ai 角色页面），先下载再导入：
+当用户提供角色卡链接时，识别来源并下载：
 
 ```bash
 mkdir -p ~/.openclaw/characters
 
-# 如果是直接的 PNG/JSON 链接：
+# 直接 PNG/JSON 链接（任何网站）：
 curl -sL "<url>" -o /tmp/card-download.png
 node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<角色名>.json
 cp /tmp/card-download.png ~/.openclaw/characters/<角色名>.png
 
-# 如果是 Chub.ai 角色页面链接，如 https://chub.ai/characters/作者/角色名
-# 提取 作者/角色名 路径，然后直接下载角色卡：
+# Chub.ai 角色页面（https://chub.ai/characters/作者/角色名）：
 curl -sL "https://avatars.charhub.io/avatars/<作者>/<角色名>/chara_card_v2.png" -o /tmp/card-download.png
+node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<角色名>.json
+cp /tmp/card-download.png ~/.openclaw/characters/<角色名>.png
+
+# CharaVault 页面（https://charavault.net/cards/文件夹/文件名）：
+curl -sL "https://charavault.net/api/cards/download/<文件夹>/<文件名>" -o /tmp/card-download.png
 node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<角色名>.json
 cp /tmp/card-download.png ~/.openclaw/characters/<角色名>.png
 ```
 
-### 方式三：从 Chub.ai 搜索并安装
+### 方式三：从在线角色库搜索并安装
 
-当用户想搜索或浏览角色时，使用 Chub.ai API（不需要 API key）：
+当用户想搜索或浏览角色时，同时搜索 **Chub.ai 和 CharaVault** 并合并结果。两个 API 都免费，不需要 API key。
 
-**搜索角色：**
+**搜索 Chub.ai**（数万张卡）：
 ```bash
 curl -s -H "User-Agent: SillyTavern" "https://api.chub.ai/search?search=<搜索词>&first=10&page=1&sort=last_activity_at&nsfw=false" | node -e "
 const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
@@ -122,20 +126,41 @@ nodes.forEach((n,i)=>{
   const c=n.node||n;
   console.log((i+1)+'. '+c.name+' by '+(c.fullPath||'').split('/')[0]);
   console.log('   '+c.tagline?.substring(0,100));
-  console.log('   https://chub.ai/characters/'+c.fullPath);
+  console.log('   来源: Chub.ai | https://chub.ai/characters/'+c.fullPath);
   console.log();
 });
 "
 ```
 
-把结果以编号列表展示给用户。当用户选择一个角色后，下载它：
+**搜索 CharaVault**（19.5万+ 张卡）：
+```bash
+curl -s "https://charavault.net/api/cards?q=<搜索词>&limit=10&sort=most_downloaded&nsfw=false" | node -e "
+const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+(d.results||[]).forEach((c,i)=>{
+  console.log((i+1)+'. '+c.name+' by '+(c.creator||'未知'));
+  console.log('   '+(c.description_preview||'').substring(0,100));
+  console.log('   来源: CharaVault | https://charavault.net/cards/'+c.path);
+  console.log();
+});
+"
+```
 
-**从 Chub.ai 下载角色：**
+将两个来源的结果合并展示给用户，标明每张卡的来源。当用户选择后，根据来源下载：
+
+**从 Chub.ai 下载：**
 ```bash
 mkdir -p ~/.openclaw/characters
 curl -sL "https://avatars.charhub.io/avatars/<作者>/<角色名>/chara_card_v2.png" -o /tmp/chub-card.png
 node {baseDir}/extract-card.js /tmp/chub-card.png > ~/.openclaw/characters/<角色名>.json
 cp /tmp/chub-card.png ~/.openclaw/characters/<角色名>.png
+```
+
+**从 CharaVault 下载：**
+```bash
+mkdir -p ~/.openclaw/characters
+curl -sL "https://charavault.net/api/cards/download/<文件夹>/<文件名>" -o /tmp/vault-card.png
+node {baseDir}/extract-card.js /tmp/vault-card.png > ~/.openclaw/characters/<角色名>.json
+cp /tmp/vault-card.png ~/.openclaw/characters/<角色名>.png
 ```
 
 ## 激活角色

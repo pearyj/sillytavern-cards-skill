@@ -92,28 +92,32 @@ cp "<path-to-file>" ~/.openclaw/characters/<character-name>.png
 
 ### Method 2: From a URL
 
-When a user provides a link to a character card (any URL ending in `.png`, `.json`, or a Chub.ai character page), download it first, then import:
+When a user provides a link to a character card, detect the source and download accordingly:
 
 ```bash
 mkdir -p ~/.openclaw/characters
 
-# If it's a direct PNG/JSON URL:
+# Direct PNG/JSON URL (any site):
 curl -sL "<url>" -o /tmp/card-download.png
 node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<character-name>.json
 cp /tmp/card-download.png ~/.openclaw/characters/<character-name>.png
 
-# If it's a Chub.ai character page URL like https://chub.ai/characters/creator/name
-# Extract the creator/name path, then download the card directly:
+# Chub.ai character page (https://chub.ai/characters/creator/name):
 curl -sL "https://avatars.charhub.io/avatars/<creator>/<name>/chara_card_v2.png" -o /tmp/card-download.png
+node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<name>.json
+cp /tmp/card-download.png ~/.openclaw/characters/<name>.png
+
+# CharaVault page (https://charavault.net/cards/folder/file):
+curl -sL "https://charavault.net/api/cards/download/<folder>/<file>" -o /tmp/card-download.png
 node {baseDir}/extract-card.js /tmp/card-download.png > ~/.openclaw/characters/<name>.json
 cp /tmp/card-download.png ~/.openclaw/characters/<name>.png
 ```
 
-### Method 3: Search and Install from Chub.ai
+### Method 3: Search and Install from Online Libraries
 
-When a user wants to browse or search for characters, use the Chub.ai API (no API key needed):
+When a user wants to browse or search for characters, search **both Chub.ai and CharaVault** and combine the results. Both APIs are free, no API key needed.
 
-**Search for characters:**
+**Search Chub.ai** (~tens of thousands of cards):
 ```bash
 curl -s -H "User-Agent: SillyTavern" "https://api.chub.ai/search?search=<query>&first=10&page=1&sort=last_activity_at&nsfw=false" | node -e "
 const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
@@ -122,20 +126,41 @@ nodes.forEach((n,i)=>{
   const c=n.node||n;
   console.log((i+1)+'. '+c.name+' by '+(c.fullPath||'').split('/')[0]);
   console.log('   '+c.tagline?.substring(0,100));
-  console.log('   https://chub.ai/characters/'+c.fullPath);
+  console.log('   Source: Chub.ai | https://chub.ai/characters/'+c.fullPath);
   console.log();
 });
 "
 ```
 
-Present the results to the user as a numbered list. When they pick one, download it:
+**Search CharaVault** (~195,000+ cards):
+```bash
+curl -s "https://charavault.net/api/cards?q=<query>&limit=10&sort=most_downloaded&nsfw=false" | node -e "
+const d=JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+(d.results||[]).forEach((c,i)=>{
+  console.log((i+1)+'. '+c.name+' by '+(c.creator||'unknown'));
+  console.log('   '+(c.description_preview||'').substring(0,100));
+  console.log('   Source: CharaVault | https://charavault.net/cards/'+c.path);
+  console.log();
+});
+"
+```
 
-**Download a character from Chub.ai:**
+Present combined results to the user as a numbered list, showing which source each card is from. When they pick one, download it based on the source:
+
+**Download from Chub.ai:**
 ```bash
 mkdir -p ~/.openclaw/characters
 curl -sL "https://avatars.charhub.io/avatars/<creator>/<name>/chara_card_v2.png" -o /tmp/chub-card.png
 node {baseDir}/extract-card.js /tmp/chub-card.png > ~/.openclaw/characters/<name>.json
 cp /tmp/chub-card.png ~/.openclaw/characters/<name>.png
+```
+
+**Download from CharaVault:**
+```bash
+mkdir -p ~/.openclaw/characters
+curl -sL "https://charavault.net/api/cards/download/<folder>/<file>" -o /tmp/vault-card.png
+node {baseDir}/extract-card.js /tmp/vault-card.png > ~/.openclaw/characters/<name>.json
+cp /tmp/vault-card.png ~/.openclaw/characters/<name>.png
 ```
 
 ## Activating a Character
